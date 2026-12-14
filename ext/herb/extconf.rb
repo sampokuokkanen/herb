@@ -1,11 +1,10 @@
 # frozen_string_literal: true
 
-require "mkmf"
 require_relative "../../lib/herb/bootstrap"
 
-extension_name = "herb"
+bootstrapped = Herb::Bootstrap.git_source? && !Herb::Bootstrap.templates_generated?
 
-if Herb::Bootstrap.git_source? && !Herb::Bootstrap.templates_generated?
+if bootstrapped
   puts "Building from source — running bootstrap..."
 
   unless Herb::Bootstrap.prism_vendored?
@@ -31,7 +30,21 @@ if Herb::Bootstrap.git_source? && !Herb::Bootstrap.templates_generated?
   end
 
   Herb::Bootstrap.generate_templates
+end
 
+# JRuby can't load C extensions, so Herb runs there through a backend from another gem. A git
+# checkout still needs the Ruby files generated above. RubyGems runs `make` on this Makefile, so
+# installing on JRuby still needs `make`, though there is nothing to build.
+if RUBY_ENGINE == "jruby"
+  File.write("Makefile", "all install clean:\n\t@:\n")
+  return
+end
+
+require "mkmf"
+
+extension_name = "herb"
+
+if bootstrapped
   root_path = Herb::Bootstrap::ROOT_PATH
   sha = `git -C #{root_path} rev-parse --short HEAD 2>/dev/null`.strip
 
