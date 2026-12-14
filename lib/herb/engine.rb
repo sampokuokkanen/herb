@@ -502,25 +502,35 @@ module Herb
     end
 
     def ensure_valid_ruby!(source)
+      # JRuby and TruffleRuby have no `RubyVM`, so Prism checks the Ruby there, when it is available.
+      return ensure_valid_ruby_with_prism!(source) unless defined?(RubyVM::InstructionSequence)
+
       RubyVM::InstructionSequence.compile(source)
     rescue SyntaxError => e
       return if e.message.include?("Invalid yield")
 
+      ensure_valid_ruby_with_prism!(source, syntax_error: e.message)
+    end
+
+    #: (String, ?syntax_error: String?) -> void
+    def ensure_valid_ruby_with_prism!(source, syntax_error: nil)
       begin
         require "prism"
       rescue LoadError
         # Prism not available, fall through
       end
 
-      raise InvalidRubyError.new("Compiled template produced invalid Ruby:\n  - #{e.message}", compiled_source: @src) unless defined?(Prism)
+      unless defined?(Prism)
+        raise InvalidRubyError.new("Compiled template produced invalid Ruby:\n  - #{syntax_error}", compiled_source: source) if syntax_error
 
-      prism_result = Prism.parse(@src)
-      syntax_errors = prism_result.errors.reject { |error| error.type == :invalid_yield }
-
-      if syntax_errors.any?
-        details = syntax_errors.map { |error| "  - #{error.message} (line #{error.location.start_line})" }.join("\n")
-        raise InvalidRubyError.new("Compiled template produced invalid Ruby:\n#{details}", compiled_source: @src)
+        return
       end
+
+      syntax_errors = Prism.parse(source).errors.reject { |error| error.type == :invalid_yield }
+      return if syntax_errors.empty?
+
+      details = syntax_errors.map { |error| "  - #{error.message} (line #{error.location.start_line})" }.join("\n")
+      raise InvalidRubyError.new("Compiled template produced invalid Ruby:\n#{details}", compiled_source: source)
     end
   end
 end

@@ -369,5 +369,27 @@ module Engine
 
       assert_compiled_snapshot(template)
     end
+
+    test "validate_ruby checks with Prism on Rubies without RubyVM, like JRuby" do
+      engine = Herb::Engine.allocate
+      # Removing a global constant is only safe because these tests don't run in parallel.
+      ruby_vm = Object.send(:remove_const, :RubyVM) if defined?(RubyVM)
+
+      error = assert_raises(Herb::Engine::InvalidRubyError) { engine.send(:ensure_valid_ruby!, "def foo(") }
+
+      assert_equal <<~MESSAGE.chomp, error.message
+        Compiled template produced invalid Ruby:
+          - unexpected end-of-input; expected a `)` to close the parameters (line 1)
+          - unexpected end-of-input, assuming it is closing the parent top level context (line 1)
+          - expected an `end` to close the `def` statement (line 1)
+      MESSAGE
+
+      assert_equal "def foo(", error.compiled_source
+
+      assert_nil engine.send(:ensure_valid_ruby!, "def foo; end")
+      assert_nil engine.send(:ensure_valid_ruby!, "yield")
+    ensure
+      Object.const_set(:RubyVM, ruby_vm) if ruby_vm
+    end
   end
 end

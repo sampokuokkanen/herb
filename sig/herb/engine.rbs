@@ -125,5 +125,8 @@ module Herb
     def default_parser_options: () -> Hash[Symbol, untyped]
 
     def ensure_valid_ruby!: (untyped source) -> untyped
+
+    # : (String, ?syntax_error: String?) -> void
+    def ensure_valid_ruby_with_prism!: (String, ?syntax_error: String?) -> void
   end
 end
