@@ -32,38 +32,43 @@ require_relative "herb/version"
 require_relative "herb/ensure_installed"
 require_relative "herb/visitor"
 
-begin
-  major, minor, _patch = RUBY_VERSION.split(".") #: [String, String, String]
+# Which backend to load. Once loaded, the backend says which it is in `Herb::Backend::NAME`.
+herb_backend = ENV.fetch("HERB_BACKEND", "native").downcase
 
-  if RUBY_PATCHLEVEL == -1
-    require_relative "herb/herb"
-  else
-    begin
-      require_relative "herb/#{major}.#{minor}/herb"
-    rescue LoadError
+if herb_backend == "native"
+  begin
+    major, minor, _patch = RUBY_VERSION.split(".") #: [String, String, String]
+
+    if RUBY_PATCHLEVEL == -1
       require_relative "herb/herb"
+    else
+      begin
+        require_relative "herb/#{major}.#{minor}/herb"
+      rescue LoadError
+        require_relative "herb/herb"
+      end
     end
+  rescue LoadError => e
+    raise LoadError, <<~MESSAGE
+      Failed to load the Herb native extension.
+
+      Tried to load: #{e.message.split(" -- ").last}
+
+      This can happen when:
+        1. You're using a preview/development version of Ruby (RUBY_PATCHLEVEL=#{RUBY_PATCHLEVEL})
+        2. The native extension wasn't compiled during gem installation
+        3. Required build tools (C compiler) were missing during installation
+
+      To fix, try reinstalling with source compilation:
+        gem install herb --platform ruby
+
+      If compilation fails, install a C compiler first:
+        - macOS:          xcode-select --install
+        - Ubuntu/Debian:  apt-get install build-essential
+        - Fedora/RHEL:    dnf install make gcc
+        - Alpine:         apk add build-base
+    MESSAGE
   end
-rescue LoadError => e
-  raise LoadError, <<~MESSAGE
-    Failed to load the Herb native extension.
-
-    Tried to load: #{e.message.split(" -- ").last}
-
-    This can happen when:
-      1. You're using a preview/development version of Ruby (RUBY_PATCHLEVEL=#{RUBY_PATCHLEVEL})
-      2. The native extension wasn't compiled during gem installation
-      3. Required build tools (C compiler) were missing during installation
-
-    To fix, try reinstalling with source compilation:
-      gem install herb --platform ruby
-
-    If compilation fails, install a C compiler first:
-      - macOS:          xcode-select --install
-      - Ubuntu/Debian:  apt-get install build-essential
-      - Fedora/RHEL:    dnf install make gcc
-      - Alpine:         apk add build-base
-  MESSAGE
 end
 
 module Herb
@@ -144,4 +149,21 @@ module Herb
   def self.reset_configuration!
     @configuration = nil
   end
+end
+
+unless herb_backend == "native"
+  raise LoadError, "Invalid HERB_BACKEND: #{herb_backend.inspect}" unless herb_backend.match?(/\A[a-z][a-z0-9_]*\z/)
+
+  # Last, so that the backend's file finds Herb loaded.
+  backend_path = "herb/backends/#{herb_backend}"
+
+  begin
+    require backend_path
+  rescue LoadError => e
+    raise unless e.path == backend_path
+
+    raise LoadError, "No Herb backend named #{herb_backend} is installed: no gem provides #{backend_path}."
+  end
+
+  raise LoadError, "#{backend_path} didn't set Herb::Backend::NAME" unless Herb::Backend.const_defined?(:NAME, false)
 end

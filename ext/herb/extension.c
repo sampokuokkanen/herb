@@ -595,6 +595,8 @@ __attribute__((__visibility__("default"))) void Init_herb(void) {
 
   VALUE mBackend = rb_define_module_under(mHerb, "Backend");
 
+  rb_define_const(mBackend, "NAME", rb_obj_freeze(rb_utf8_str_new_cstr("native")));
+
   rb_define_singleton_method(mBackend, "parse", Herb_parse, -1);
   rb_define_singleton_method(mBackend, "lex", Herb_lex, -1);
   rb_define_singleton_method(mBackend, "extract_ruby", Herb_extract_ruby, -1);

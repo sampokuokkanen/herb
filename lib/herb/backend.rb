@@ -1,19 +1,27 @@
 # frozen_string_literal: true
 
 module Herb
-  # What the native extension defines, declared in Ruby so that it can be read without reading C.
+  # What a backend defines, declared in Ruby so that it can be read without reading C.
   #
-  # Loading the extension reopens this module and defines each method for real, so nothing here
-  # runs in a working install. What is left when the extension does not load is a set of methods
-  # that say so, instead of the `NoMethodError` a missing definition would raise:
+  # Herb ships one backend, its C extension, which reopens this module and defines each method for
+  # real, and `NAME`. `HERB_BACKEND=<name>` makes Herb require `herb/backends/<name>` from another
+  # gem instead, which does the same in Ruby.
   #
-  #     Herb::Backend.parse(source)
-  #     #=> NotImplementedError: Herb::Backend.parse is defined by the native extension, which did not load
+  # A method the backend leaves out says so, instead of the `NoMethodError` a missing definition
+  # would raise:
+  #
+  #     Herb::Backend.leak_check(source)
+  #     #=> NotImplementedError: Herb::Backend.leak_check is not implemented by the other backend
   #
   # The public API is `Herb.parse` and its neighbours, which are Ruby and live in `lib/herb.rb`.
   # This is only the seam they call through.
   #
   module Backend
+    # @rbs!
+    #   # The backend that loaded, like `"native"`. The backend defines it: the C extension in `Init_herb`,
+    #   # or another gem in its `herb/backends/<name>.rb`.
+    #   NAME: String
+
     module Unavailable
       #: (String, **untyped) -> Herb::ParseResult
       def parse(_source, **_options)
@@ -64,7 +72,7 @@ module Herb
 
       #: (Symbol?) -> bot
       def unavailable(name)
-        raise NotImplementedError, "Herb::Backend.#{name} is defined by the native extension, which did not load"
+        raise NotImplementedError, "Herb::Backend.#{name} is not implemented by the #{NAME} backend"
       end
     end
 
